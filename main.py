@@ -35,8 +35,23 @@ def main() -> None:
         raise SystemExit("entry.png is not a PNG")
     if not 0 < len(data) <= MAX_BYTES:
         raise SystemExit(f"entry.png must be 1..{MAX_BYTES} bytes, got {len(data)}")
+    if len(data) < 24 or data[12:16] != b"IHDR":
+        raise SystemExit("entry.png is missing a valid IHDR chunk")
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    if not (16 <= width <= 8192 and 16 <= height <= 8192):
+        raise SystemExit(f"entry.png dimensions out of range: {width}x{height}")
+    if width * height > 64_000_000:
+        raise SystemExit(f"entry.png has too many pixels: {width}x{height}")
     target_dir = output_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
+    if not target_dir.is_dir():
+        raise SystemExit(f"output path is not a directory: {target_dir}")
+    if target_dir.stat().st_uid == os.geteuid():
+        os.chmod(
+            target_dir,
+            stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH,
+        )
     target = target_dir / "entry.png"
     shutil.copyfile(source, target)
     os.chmod(target, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
